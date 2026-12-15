@@ -16,6 +16,8 @@ cu senzori separați pentru energie consumată și energie produsă:
  10.  Date furnizor                      — furnizor, PRE, CUI, date tehnice POD, contor
  11.  Valoare instantanee consum         — energie activă consumată instantanee (kWh, smart meter)
  12.  Valoare instantanee producție      — energie activă produsă instantanee (kWh, smart meter, prosumer)
+ 13.  Index calculat consum              — ultima citire + curba de sarcină orară (kWh, smart meter)
+ 14.  Index calculat producție           — ultima citire + curba de sarcină orară (kWh, smart meter, prosumer)
 """
 
 import logging
@@ -33,15 +35,24 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import ATTRIBUTION, DOMAIN, LICENSE_DATA_KEY
+from .const import (
+    ATTRIBUTION,
+    CURVE_CONSUMPTION,
+    CURVE_PRODUCTION,
+    DOMAIN,
+    LICENSE_DATA_KEY,
+)
 from .coordinator import ReteleElectriceCoordinator
 from .helpers import (
     build_pod_address,
     decode_html_entities,
     format_date_ro_ddmmyyyy,
+    is_prosumer_pod,
+    is_smart_pod,
     normalize_title,
     safe_float,
 )
+from .load_curve import CalculatedIndex, MeterReading, calculate_index, statistic_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -153,12 +164,8 @@ async def async_setup_entry(
             continue
 
         address = build_pod_address(pod)
-        is_prosumer = pod.get("isProductor__c", False) or (
-            (pod.get("Contract_Type__c", "") or "").upper() == "PROSUMER"
-        )
-        is_smart = pod.get("Smart_meter__c", False) or pod.get(
-            "IsSmartMeter__c", False
-        )
+        is_prosumer = is_prosumer_pod(pod)
+        is_smart = is_smart_pod(pod)
 
         ctx = PodContext(
             pod_name=pod_name,
@@ -204,6 +211,15 @@ async def async_setup_entry(
             entities.append(ValoareInstantaneeConsumSensor(coordinator, config_entry, ctx))
             if is_prosumer:
                 entities.append(ValoareInstantaneeProductieSensor(coordinator, config_entry, ctx))
+
+            # ── Index calculat Consum / Producție (doar smart meter) ──
+            entities.append(
+                IndexCalculatSensor(coordinator, config_entry, ctx, CURVE_CONSUMPTION)
+            )
+            if is_prosumer:
+                entities.append(
+                    IndexCalculatSensor(coordinator, config_entry, ctx, CURVE_PRODUCTION)
+                )
 
     _LOGGER.debug(
         "[ReteleElectrice] Se adaugă %d senzori (entry_id=%s)",
@@ -1430,3 +1446,98 @@ class DateFurnizorSensor(ReteleElectriceSensorBase):
         return self.coordinator.data.get("supplier_data", {}).get(
             self._ctx.pod_name
         )
+
+
+# ══════════════════════════════════════════════════
+# 13–14. Index calculat (ultima citire + curba de sarcină)
+# ══════════════════════════════════════════════════
+
+
+def _meter_readings(readings: list[dict], energy_type: str) -> list[MeterReading]:
+    """Citirile contorului care pot fi comparate cu curba de sarcină.
+
+    La contoarele cu constantă diferită de 1, indexul nu este exprimat direct
+    în kWh, deci nu se poate aduna cu energia orară.
+    """
+    result: list[MeterReading] = []
+    for reading in readings:
+        value = _get_energy_value(reading.get("meter") or [], energy_type)
+        constant = _parse_comma_float(str(reading.get("constanta") or "1"))
+        try:
+            day = datetime.strptime(
+                str(reading.get("measureDate")).split(" ")[0], "%d.%m.%Y"
+            ).date()
+        except ValueError:
+            continue
+        if value is not None and constant == 1:
+            result.append(MeterReading(day, value, str(reading.get("SerialNumber", ""))))
+    return result
+
+
+class IndexCalculatSensor(ReteleElectriceSensorBase):
+    """Indexul contorului la ultima oră publicată în curba de sarcină.
+
+    Pentru panoul Energie se folosește statistica orară, care are ora reală;
+    senzorul arată indexul cu întârzierea cu care portalul publică datele.
+    """
+
+    _attr_device_class = SensorDeviceClass.ENERGY
+    # TOTAL: la o citire nouă, indexul se poate corecta puțin și în jos
+    _attr_state_class = SensorStateClass.TOTAL
+    _attr_native_unit_of_measurement = "kWh"
+    _attr_suggested_display_precision = 3
+
+    def __init__(
+        self, coordinator, config_entry, ctx: PodContext, curve: str
+    ) -> None:
+        consum = curve == CURVE_CONSUMPTION
+        super().__init__(
+            coordinator,
+            config_entry,
+            ctx,
+            sensor_key="index_calculat_consum" if consum else "index_calculat_productie",
+            sensor_name="Index calculat consum" if consum else "Index calculat producție",
+            icon="mdi:counter" if consum else "mdi:solar-power",
+        )
+        self._curve = curve
+        self._register = "EA" if consum else "EAP"
+
+    def _index(self) -> CalculatedIndex | None:
+        importer = self.coordinator.load_curve
+        if importer.time_zone is None or not _is_license_valid(self.hass):
+            return None
+        return calculate_index(
+            _meter_readings(
+                _get_readings_from_coordinator(self.coordinator.data, self._ctx.pod_name),
+                self._register,
+            ),
+            importer.hours(self._ctx.pod_name, self._curve),
+            importer.time_zone,
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        index = self._index()
+        return index.value if index else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        attrs: dict = {}
+        if index := self._index():
+            attrs = {
+                "Valabil la": (
+                    f"{_format_reading_date(f'{index.valid_at:%d.%m.%Y}')}, "
+                    f"ora {index.valid_at:%H:%M}"
+                ),
+                "Data ultimei citiri": _format_reading_date(
+                    f"{index.reading.day:%d.%m.%Y}"
+                ),
+                "Index la ultima citire (kWh)": index.reading.value,
+                "Energie adăugată după citire (kWh)": index.added,
+            }
+            if index.deviation is not None:
+                attrs["Abatere la ultima citire (kWh)"] = index.deviation
+        if _is_license_valid(self.hass):
+            attrs["Statistică orară"] = statistic_id(self._ctx.pod_name, self._curve)
+        attrs["attribution"] = ATTRIBUTION
+        return attrs

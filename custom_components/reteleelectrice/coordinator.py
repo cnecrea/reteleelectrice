@@ -25,6 +25,8 @@ from homeassistant.helpers.update_coordinator import (
 
 from .api import ReteleElectriceAPI
 from .const import DEFAULT_UPDATE, DOMAIN, LICENSE_DATA_KEY
+from .helpers import is_smart_pod
+from .load_curve import LoadCurveImporter
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -87,6 +89,11 @@ class ReteleElectriceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             hass,
             username=config_entry.data["username"],
             password=config_entry.data["password"],
+        )
+
+        # Curba de sarcină orară (statistici + index calculat), adusă în fundal
+        self.load_curve = LoadCurveImporter(
+            hass, config_entry, self.api, self.async_update_listeners
         )
 
         # POD-urile selectate de utilizator (None = toate)
@@ -205,8 +212,7 @@ class ReteleElectriceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 )
 
                 # Smart meter (VF — FindOutMeterHistoryData)
-                is_smart = pod.get("Smart_meter__c", False) or pod.get("IsSmartMeter__c", False)
-                if is_smart:
+                if is_smart_pod(pod):
                     smart_meter[pod_name] = _sau_anterior(
                         "smart_meter", pod_name,
                         await self.api.async_get_smart_meter_data(pod_name, cnp=cnp),
@@ -243,6 +249,8 @@ class ReteleElectriceCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "supplier_data": supplier_data,
             "selected_pods": self._selected_pods,
         }
+
+        self.load_curve.async_schedule(filtered_pods)
 
         _LOGGER.debug("[ReteleElectrice] Actualizare completă")
         return data

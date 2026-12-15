@@ -149,6 +149,19 @@ def normalize_title(value: str) -> str:
 # ── Construire adresă din POD ───────────────────
 
 
+def is_smart_pod(pod: dict) -> bool:
+    """Punct de consum cu contor inteligent."""
+    return bool(pod.get("Smart_meter__c") or pod.get("IsSmartMeter__c"))
+
+
+def is_prosumer_pod(pod: dict) -> bool:
+    """Punct de consum al unui prosumator."""
+    return bool(
+        pod.get("isProductor__c")
+        or (pod.get("Contract_Type__c") or "").upper() == "PROSUMER"
+    )
+
+
 def build_pod_address(pod: dict) -> str:
     """Construiește adresa citibilă din datele unui POD.
 

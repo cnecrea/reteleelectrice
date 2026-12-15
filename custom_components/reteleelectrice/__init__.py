@@ -274,6 +274,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ReteleElectriceConfigEn
         # Închide sesiunea API
         coordinator = getattr(entry, "runtime_data", None)
         if coordinator and hasattr(coordinator, "api"):
+            await coordinator.load_curve.async_stop()
             await coordinator.api.async_close()
 
         # Doar intrările ACTIVE contează (cele dezactivate / descărcate nu folosesc
