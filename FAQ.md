@@ -12,7 +12,7 @@ Folosește email-ul și parola contului de pe portalul contulmeu.reteleelectrice
 
 ### Ce date extrage integrarea din contul meu?
 
-Integrarea aduce per POD (punct de consum): informații contract (tip, putere, tarif, contor), date utilizator (nume, email, telefon, CNP), ultimul index contor pentru consum și producție, arhivă citiri pe ultimii 2 ani, status întreruperi de curent și date smart meter (total consum/producție, vârf, factor de putere).
+Integrarea aduce per POD (punct de consum): informații contract (tip, putere, tarif, contor), date utilizator (nume, email, telefon, CNP), ultimul index contor pentru consum și producție, arhivă citiri pe ultimii 2 ani, status întreruperi de curent și date smart meter (total consum/producție, vârf, factor de putere, energia consumată și produsă pe fiecare oră).
 
 Nu se fac modificări pe cont, nu se trimit cereri și nu se modifică setări — integrarea este **read-only**.
 
@@ -121,6 +121,29 @@ Valorile instantanee sunt senzori compatibili cu Energy Dashboard:
 
 ---
 
+### Cum văd consumul și producția oră cu oră?
+
+Pentru POD-urile cu contor inteligent, integrarea importă curba de sarcină orară ca statistici pe termen lung. În configurarea panoului **Energie**, la rețeaua electrică, alege:
+
+- energie consumată din rețea: `reteleelectrice:ro001exxxxxxxxx_consum`
+- energie returnată în rețea: `reteleelectrice:ro001exxxxxxxxx_productie` (doar prosumer)
+
+La prima pornire se aduc ultimele 12 luni, în fundal. Nu adăuga pentru același contor și un senzor de index: energia s-ar număra de două ori.
+
+---
+
+### De ce lipsesc datele orare pentru ieri?
+
+Portalul Rețele Electrice publică o zi cu o întârziere de una-două zile. Integrarea verifică periodic și importă ziua imediat ce apare, la orele ei reale.
+
+---
+
+### Ce este „Index calculat"?
+
+Este indexul contorului la ultima oră publicată: ultima citire plus energia orară de după ea. Atributul „Valabil la" arată momentul pentru care este exact, iar „Abatere la ultima citire", cât de bine se potrivesc orele cu citirile contorului. O abatere de până la 1 kWh este normală, fiindcă portalul afișează indexul fără zecimale.
+
+---
+
 ### Ce este senzorul „Date furnizor"?
 
 Senzorul „Date furnizor" conține informații suplimentare despre furnizor și configurația contorului:
@@ -146,6 +169,8 @@ Da. Senzorii compatibili cu Energy Dashboard sunt:
 
 | Senzor | State class | Utilizare |
 |--------|------------|-----------|
+| Statistica orară `…_consum` | — | Consum rețea, cu ora reală (recomandat, smart meter) |
+| Statistica orară `…_productie` | — | Energie returnată în rețea, cu ora reală (recomandat, smart meter) |
 | Index citire consum | `total_increasing` | Consum rețea (Grid consumption) |
 | Index citire producție | `total_increasing` | Producție solară (Solar production) |
 | Smart Meter Consum | `total` | Consum rețea (alternativă la index) |
