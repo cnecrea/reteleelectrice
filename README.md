@@ -27,6 +27,8 @@ Oferă senzori dedicați per POD: informații contract, date utilizator, index c
 - **Date furnizor** — informații suplimentare despre furnizor, CUI, date de activare, detalii contor per POD
 - **Valoare instantanee consum** — energie activă consumată din smart meter (kWh, cu tensiuni, curenți, putere instantanee, doar smart meter)
 - **Valoare instantanee producție** — energie activă produsă din smart meter (kWh, cu energie reactivă, doar smart meter prosumer)
+- **Curba de sarcină orară** — energia consumată și cea livrată în rețea, oră cu oră, importate ca statistici pe termen lung pentru panoul Energie (doar smart meter)
+- **Index calculat** — indexul contorului la ultima oră publicată: ultima citire plus energia orară de după ea (doar smart meter)
 - **Buton actualizare valori instantanee** — apăsare forțează actualizarea datelor instantanee de la contor (doar smart meter)
 - **Licențiere** — sistem de licențe cu perioadă de evaluare și activare online
 - **Sistem de licență** — fără licență validă se afișează doar „Licență necesară" pe toți senzorii
@@ -48,6 +50,7 @@ Datele vin prin portalul Salesforce Experience Cloud al Rețele Electrice (`cont
 | VF Proxy — `ReadingArchive` | Arhivă citiri contor (indexuri lunare EA/EAP) |
 | VF Proxy — `PowerOutages` | Status întreruperi curent per POD |
 | VF Proxy — `SmartMeterData` | Date smart meter (SUM_EA, SUM_EAP, MAX, COSFI) |
+| VF Proxy — `ValoriDiEnergia` | Curba de sarcină orară (energie activă consumată și produsă) |
 | VF Proxy — `queryPOD` | Date furnizor și detalii suplimentare per POD |
 | VF Proxy — `ReqMeterInstantData` + `FindOutMeterInstantData` | Valori instantanee consum și producție (EA, EAP, tensiuni, curenți, putere) |
 
@@ -131,9 +134,11 @@ Integrarea creează un **device** per POD: „Rețele Electrice {POD}" cu următ
 | Date furnizor | `sensor.reteleelectrice_{pod}_date_furnizor` | CUI furnizor | — |
 | Valoare instantanee consum | `sensor.reteleelectrice_{pod}_valoare_instantanee_consum` | Energie activă consumată (kWh) | TOTAL_INCREASING |
 | Valoare instantanee producție | `sensor.reteleelectrice_{pod}_valoare_instantanee_productie` | Energie activă produsă (kWh) | TOTAL_INCREASING |
+| Index calculat consum | `sensor.reteleelectrice_{pod}_index_calculat_consum` | Index contor la ultima oră publicată (kWh) | Folosește statistica orară |
+| Index calculat producție | `sensor.reteleelectrice_{pod}_index_calculat_productie` | Index contor la ultima oră publicată (kWh) | Folosește statistica orară |
 | Actualizare valori instantanee | `button.reteleelectrice_{pod}_actualizare_instantanee` | Apăsare — forțează actualizare | — |
 
-> **Notă**: Senzorii „Index citire producție", „{an} → Energie produsă" și „Smart Meter Producție" apar doar pentru POD-uri de tip **prosumer**. „Smart Meter Consum", „Smart Meter Producție", „Valoare instantanee consum" și „Valoare instantanee producție" apar doar pentru POD-uri cu **smart meter**. Butonul „Actualizare valori instantanee" apare doar pentru POD-uri cu **smart meter**. Datele de furnizor apar pentru **TOATE POD-urile**.
+> **Notă**: Senzorii „Index citire producție", „{an} → Energie produsă", „Smart Meter Producție" și „Index calculat producție" apar doar pentru POD-uri de tip **prosumer**. „Smart Meter Consum", „Smart Meter Producție", „Valoare instantanee consum", „Valoare instantanee producție", „Index calculat consum" și „Index calculat producție" apar doar pentru POD-uri cu **smart meter**. Butonul „Actualizare valori instantanee" apare doar pentru POD-uri cu **smart meter**. Datele de furnizor apar pentru **TOATE POD-urile**.
 
 ---
 
@@ -432,6 +437,49 @@ Rezultat: "OK"
 
 ---
 
+### Curba de sarcină orară (statistici)
+
+Pentru POD-urile cu **smart meter**, integrarea importă energia fiecărei ore în statisticile pe termen lung ale Home Assistant, la ora ei reală:
+
+| Statistică | Conținut |
+|------------|----------|
+| `reteleelectrice:{pod}_consum` | Energie activă consumată din rețea (kWh pe oră) |
+| `reteleelectrice:{pod}_productie` | Energie activă livrată în rețea (kWh pe oră, doar prosumer) |
+
+- La prima pornire se aduc, în fundal, **ultimele 12 luni**. Dacă portalul are date mai puține, se aduc cele disponibile.
+- Portalul publică o zi cu o întârziere de una-două zile. Cât timp ziua de ieri lipsește, integrarea o caută din nou la aproximativ 3 ore; după ce o găsește, nu mai întreabă portalul până a doua zi.
+- La fiecare import se recitește ultima lună, deci zilele completate sau corectate ulterior de portal se actualizează. O zi trimisă de două ori de portal se ia în calcul o singură dată.
+- La trecerea la ora de iarnă, portalul trimite o singură valoare pentru ora care se repetă. Valoarea se împarte egal între cele două ore; totalul zilei rămâne exact.
+
+Statisticile nu sunt entități, deci nu apar în lista de senzori. Le găsești în **Instrumente pentru dezvoltatori** → **Statistici** și le poți alege în panoul Energie și în cardul „Grafic statistici".
+
+---
+
+### Senzor: Index calculat consum / Index calculat producție
+
+**Entity ID**: `sensor.reteleelectrice_RO001EXXXXXXXXX_index_calculat_consum`, `sensor.reteleelectrice_RO001EXXXXXXXXX_index_calculat_productie`
+**Valoare principală**: `45121.239` (kWh — valoare numerică float)
+**Device class**: `energy` | **State class**: `total` | **Unitate**: `kWh`
+
+> Doar pentru POD-uri cu **smart meter**; producția, doar pentru **prosumer**.
+
+Indexul se obține din ultima citire a contorului, la care se adună orele publicate după ea în curba de sarcină.
+
+**Atribute**:
+```yaml
+Valabil la: "15 decembrie 2026, ora 00:00"
+Data ultimei citiri: "1 decembrie 2026"
+Index la ultima citire (kWh): 45000.0
+Energie adăugată după citire (kWh): 121.239
+Abatere la ultima citire (kWh): 0.307
+Statistică orară: "reteleelectrice:ro001exxxxxxxxx_consum"
+```
+
+- **Valabil la** — momentul pentru care indexul este exact. Dacă portalul nu a publicat o zi, calculul se oprește înaintea ei.
+- **Abatere la ultima citire** — diferența dintre energia orară și cea rezultată din ultimele două citiri. Portalul afișează indexul fără zecimale, deci o abatere de până la 1 kWh este normală.
+
+---
+
 ### Buton: Actualizare valori instantanee
 
 **Entity ID**: `button.reteleelectrice_RO001EXXXXXXXXX_actualizare_instantanee`
@@ -545,6 +593,13 @@ entities:
 
 ### Adăugare în Energy Dashboard
 
+**Recomandat pentru POD-urile cu smart meter**: statisticile orare, care au ora reală a consumului. În configurarea panoului Energie, la rețeaua electrică, alege:
+
+- energie consumată din rețea: `reteleelectrice:ro001exxxxxxxxx_consum`
+- energie returnată în rețea: `reteleelectrice:ro001exxxxxxxxx_productie` (doar prosumer)
+
+Datele apar cu întârzierea de una-două zile a portalului. Alege o singură sursă pentru același contor: dacă adaugi și unul dintre senzorii de mai jos, energia se numără de două ori.
+
 Senzorii compatibili cu Energy dashboard:
 
 - **Consum**: `sensor.reteleelectrice_RO001EXXXXXXXXX_index_citire_consum` (TOTAL_INCREASING), `sensor.reteleelectrice_RO001EXXXXXXXXX_smart_meter_consum` (TOTAL), sau `sensor.reteleelectrice_RO001EXXXXXXXXX_valoare_instantanee_consum` (TOTAL_INCREASING)
@@ -567,7 +622,8 @@ custom_components/reteleelectrice/
 ├── helpers.py           # Funcții utilitare (format date, normalize, safe_float, județe)
 ├── license.py           # Manager licență (server-side v3.3, Ed25519, HMAC-SHA256)
 ├── manifest.json        # Metadata integrare
-├── sensor.py            # Clase senzor (12 tipuri per POD)
+├── load_curve.py        # Curba de sarcină orară — import în statistici și index calculat
+├── sensor.py            # Clase senzor (14 tipuri per POD)
 ├── button.py            # Clasă buton (1 tip per POD — actualizare valori instantanee)
 ├── strings.json         # Traduceri implicite (română)
 ├── translations/
@@ -606,9 +662,11 @@ custom_components/reteleelectrice/
 
 4. **Producție — doar prosumer** — senzorii de producție (Index citire producție, Energie produsă, Smart Meter Producție) sunt creați doar pentru POD-uri cu contract de tip prosumer.
 
-5. **Interval minim de actualizare** — minimum 1 oră (3600 secunde), maximum 24 ore (86400 secunde), pentru a nu suprasolicita portalul Rețele Electrice.
+5. **Curba de sarcină — întârziere de una-două zile** — datele orare apar după ce le publică portalul. Indexul calculat nu este disponibil pentru contoarele cu o constantă diferită de 1.
 
-6. **Sesiune Salesforce** — portalul contulmeu.reteleelectrice.ro folosește Salesforce Experience Cloud. Sesiunea este menținută prin CookieJar; dacă serverul Salesforce resetează sesiunea, integrarea face re-login automat la următorul ciclu.
+6. **Interval minim de actualizare** — minimum 1 oră (3600 secunde), maximum 24 ore (86400 secunde), pentru a nu suprasolicita portalul Rețele Electrice.
+
+7. **Sesiune Salesforce** — portalul contulmeu.reteleelectrice.ro folosește Salesforce Experience Cloud. Sesiunea este menținută prin CookieJar; dacă serverul Salesforce resetează sesiunea, integrarea face re-login automat la următorul ciclu.
 
 ---
 
