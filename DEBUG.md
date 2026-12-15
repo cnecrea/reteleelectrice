@@ -181,6 +181,23 @@ Fișierul JSON conține informații despre configurare, starea licenței, starea
 
 ---
 
+### Curba de sarcină sau „Index calculat" nu are date
+
+**Cauza**: Portalul nu a publicat încă datele, nu le are pentru POD-ul respectiv sau cererea a eșuat.
+
+**Soluție**:
+1. Datele orare există doar pentru POD-uri cu **smart meter**. Verifică pe portal, la curba de sarcină, dacă apar valori
+2. Statisticile nu sunt entități: caută-le în **Instrumente pentru dezvoltatori** → **Statistici**, după „Rețele Electrice"
+3. După o cerere eșuată, integrarea reîncearcă peste cel puțin 3 ore. Pentru o încercare imediată, reîncarcă integrarea: **⋮** → **Reîncarcă**
+4. Activează log-urile de debug și caută:
+   ```
+   grep "Curba de sarcină" config/home-assistant.log
+   ```
+
+Un mesaj de forma „fără date pentru … (cod QN04)" este un răspuns normal al portalului, nu o eroare. Diagnosticul integrării arată câte ore s-au importat și care este ultima.
+
+---
+
 ### Datele furnizorului nu apar
 
 **Cauza**: Datele furnizorului trebuie aduse din endpoint-ul queryPOD al VF Proxy.
@@ -265,7 +282,12 @@ Fișierul JSON conține informații despre configurare, starea licenței, starea
 
 ### Fetch complet reușit
 ```
-[ReteleElectrice] Se adaugă 12 senzori și 1 buton (entry_id=abc123)
+[ReteleElectrice] Se adaugă 14 senzori și 1 buton (entry_id=abc123)
+```
+
+### Curba de sarcină importată
+```
+[ReteleElectrice] Curba de sarcină (consum): 8760 ore noi sau corectate
 ```
 
 ### Eroare de rețea
