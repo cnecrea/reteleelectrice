@@ -87,6 +87,7 @@ La apăsarea butonului „Trimite":
 - Senzorii și butoanele sunt create automat — câte un device per POD cu toți senzorii și butoanele aferenți
 - Senzorii de producție apar doar pentru POD-uri de tip prosumer
 - Senzorii Smart Meter și senzorii de valori instantanee apar doar pentru POD-uri cu contor inteligent
+- Pentru POD-urile cu contor inteligent, curba de sarcină din ultimele 12 luni se importă în fundal, în câteva minute de la pornire
 - Butonul de actualizare valori instantanee apare doar pentru POD-uri cu contor inteligent
 - Datele furnizorului apar pentru **TOATE POD-urile**
 - Apăsarea butonului de actualizare forțează reîncetosirea datelor instantanee de la contor. Poți crea o automatizare pentru a apăsa butonul la intervale regulate (ex: la fiecare oră sau la 15 minute) pentru monitorizare în timp real
@@ -173,7 +174,7 @@ Dacă licența expiră sau nu este activată după perioada de evaluare:
 
 Intervalul se referă la cât de des integrarea interoghează portalul Rețele Electrice pentru date noi. Un interval mai mic de 1 oră nu este permis pentru a evita suprasolicitarea portalului Salesforce.
 
-La fiecare ciclu de actualizare, se aduc **toate datele** per POD: detalii contract, citiri contor, arhivă, întreruperi de curent și date smart meter.
+La fiecare ciclu de actualizare, se aduc **toate datele** per POD: detalii contract, citiri contor, arhivă, întreruperi de curent și date smart meter. Excepție face curba de sarcină orară: se cere cel mult o dată la 3 ore și doar cât timp ziua de ieri încă lipsește.
 
 ---
 
@@ -198,3 +199,5 @@ La fiecare ciclu de actualizare, se aduc **toate datele** per POD: detalii contr
 2. Click pe cele 3 puncte (⋮) → **Șterge**
 3. Confirmă ștergerea
 4. (Opțional) Elimină folderul `custom_components/reteleelectrice/` și restartează Home Assistant
+
+Statisticile orare importate rămân în Home Assistant, ca istoric. Le poți șterge din **Instrumente pentru dezvoltatori** → **Statistici**.
