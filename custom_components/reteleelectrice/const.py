@@ -50,6 +50,7 @@ BROWSER_HEADERS = {
 # ──────────────────────────────────────────────
 VF_PAGE_MAP: dict[str, str] = {
     "CurveDiCaricoGraph": "PED_ProxyCallWSAsync_Curve_VF",
+    "ValoriDiEnergia": "PED_ProxyCallWSAsync_Curve_VF",
     "RetriveSingleSelf": "PED_ProxyCallWSAsynSingleSelf_VF",
     "PowerOutages": "PED_ProxyCallWSAsynPowerOutages_VF",
     "FindOutMeterHistoryData": "PED_ProxyCallWSAsync_SmartMeter_Vf",
@@ -58,6 +59,16 @@ VF_PAGE_MAP: dict[str, str] = {
     "FindOutMeterInstantData": "PED_ProxyCallWSAsynSmartMeterIstantData",
     "queryPOD": "PED_ProxyCallWSAsync_Curve_VF",
 }
+
+# ──────────────────────────────────────────────
+# Curba de sarcină orară (ValoriDiEnergia)
+# ──────────────────────────────────────────────
+CURVE_CONSUMPTION: Final = "WI"  # energie activă consumată
+CURVE_PRODUCTION: Final = "WE"   # energie activă produsă
+CURVE_HISTORY_DAYS: Final = 365  # istoricul adus la primul import
+CURVE_CHUNK_DAYS: Final = 31     # zile cerute o dată
+CURVE_RETRY_SECONDS: Final = 3 * 3600  # pauza dintre încercări cât timp ziua de ieri lipsește
+PORTAL_TIME_ZONE: Final = "Europe/Bucharest"
 
 # ──────────────────────────────────────────────
 # Mapare luni → română

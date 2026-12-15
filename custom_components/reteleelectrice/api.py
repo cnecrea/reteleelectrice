@@ -22,7 +22,7 @@ import json
 import logging
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Optional
 from urllib.parse import parse_qs, urlparse
 
@@ -217,7 +217,7 @@ class ReteleElectriceAPI:
                 self._aura_token = self._extract_aura_token_from_html(s_html)
 
             if self._aura_token:
-                _LOGGER.debug("[ReteleElectrice] Aura token obținut: %s...", self._aura_token[:30])
+                _LOGGER.debug("[ReteleElectrice] Aura token obținut")
             else:
                 _LOGGER.warning("[ReteleElectrice] Aura token nu a fost găsit!")
 
@@ -410,6 +410,37 @@ class ReteleElectriceAPI:
             method_name="FindOutMeterCurrentData",
             method_params=method_params,
         )
+
+    async def async_get_load_curve(
+        self, pod_name: str, energy_type: str, start: date, end: date
+    ) -> Optional[list[dict]]:
+        """Obține curba de sarcină orară (ValoriDiEnergia), câte un rând pe zi.
+
+        Pagina VF: PED_ProxyCallWSAsync_Curve_VF
+        Parametri: [startDate, endDate, POD, energyType, ""]
+
+        Întoarce [] dacă portalul nu are date pentru perioadă și None dacă cererea
+        a eșuat. Răspunsul fără date conține CNP-ul, deci nu se scrie în log.
+        """
+        result = await self._call_vf_ws_async(
+            method_name="ValoriDiEnergia",
+            method_params=[
+                f"{start:%d/%m/%Y} 00:00:00",
+                f"{end:%d/%m/%Y} 23:59:59",
+                pod_name,
+                energy_type,
+                "",
+            ],
+        )
+        if isinstance(result, list):
+            return result
+        if isinstance(result, dict) and "errorCode" in result:
+            _LOGGER.debug(
+                "[ReteleElectrice] Curba de sarcină: fără date pentru %s – %s (cod %s)",
+                start, end, result["errorCode"],
+            )
+            return []
+        return None
 
     async def async_get_supplier_data(
         self,
@@ -616,8 +647,7 @@ class ReteleElectriceAPI:
             post_data["com.salesforce.visualforce.ViewStateCSRF"] = viewstate_csrf
 
         _LOGGER.debug(
-            "[ReteleElectrice] A4J: POST %s | method=%s, params=%s",
-            form_action, method_name, params_string,
+            "[ReteleElectrice] A4J: POST %s | method=%s", vf_page_name, method_name
         )
 
         # --- Pas 5: POST ---
@@ -772,6 +802,16 @@ class ReteleElectriceAPI:
 
     def _parse_a4j_response(self, response_text: str, method_name: str) -> Optional[Any]:
         """Parsează răspunsul A4J (partial page update) pentru a extrage datele WS."""
+        # Curba de sarcină: JSON-ul întreg se află în elementul asyncResponse
+        if method_name == "ValoriDiEnergia":
+            element = BeautifulSoup(response_text, "html.parser").find(
+                id=re.compile(r":asyncResponse$")
+            )
+            try:
+                return json.loads(element.get_text()) if element else None
+            except ValueError:
+                return None
+
         # Metoda 1: Caută JSON direct în response
         json_patterns = [
             re.compile(r'\[(\{[^{]*?"sampleDate"[^]]*?\})\]'),

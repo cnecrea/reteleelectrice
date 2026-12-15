@@ -49,6 +49,7 @@ async def async_get_config_entry_diagnostics(
         if coordinator.data:
             pods = coordinator.data.get("pods", [])
             coordinator_info["pod_count"] = len(pods) if isinstance(pods, list) else 0
+        coordinator_info["curba_de_sarcina"] = coordinator.load_curve.summary()
 
     # ── Senzori activi ──
     senzori_activi = sorted(
